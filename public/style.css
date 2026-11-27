@@ -115,16 +115,24 @@ select:disabled { opacity: .7; }
 .hud-players li.done { border-color: var(--good); }
 
 .guess-panel {
+  --w: 300px; --h: 200px; --W: 620px; --H: 420px;
   position: absolute; right: 16px; bottom: 16px; z-index: 10;
-  width: 300px; display: flex; flex-direction: column;
+  width: var(--w); display: flex; flex-direction: column;
   transition: width .2s ease;
 }
+.guess-panel.size-0 { --w: 240px; --h: 160px; --W: 480px; --H: 320px; }
+.guess-panel.size-2 { --w: 360px; --h: 240px; --W: 820px; --H: 540px; }
+.guess-panel.size-3 { --w: 420px; --h: 280px; --W: 1100px; --H: 700px; }
 .guess-map {
-  height: 200px; border-radius: 12px; border: 2px solid var(--line); opacity: .8;
+  height: var(--h); border-radius: 12px; border: 2px solid var(--line); opacity: .75; overflow: hidden;
   transition: height .2s ease, opacity .2s;
 }
-.guess-panel:hover, .guess-panel.pinned { width: min(620px, calc(100vw - 32px)); }
-.guess-panel:hover .guess-map, .guess-panel.pinned .guess-map { height: min(420px, calc(100vh - 160px)); opacity: 1; }
+.guess-panel:hover, .guess-panel.pinned { width: min(var(--W), calc(100vw - 32px)); }
+.guess-panel:hover .guess-map, .guess-panel.pinned .guess-map { height: min(var(--H), calc(100vh - 170px)); opacity: 1; }
+.panel-tools { display: flex; gap: 4px; margin-bottom: 4px; opacity: 0; transition: opacity .2s; }
+.guess-panel:hover .panel-tools, .guess-panel.pinned .panel-tools { opacity: 1; }
+.btn.mini { padding: 2px 8px; font-size: 13px; border-radius: 6px; background: rgba(15,23,32,.85); }
+.guess-panel.pinned #map-pin { background: var(--accent); color: var(--accent-ink); }
 .map-toggle { display: none; }
 .guessed-overlay {
   position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 20;
@@ -137,6 +145,8 @@ select:disabled { opacity: .7; }
   .guess-map { display: none; }
   .guess-panel.open .guess-map { display: block; height: 55vh !important; opacity: 1; }
   .map-toggle { display: block; margin-bottom: 6px; }
+  .panel-tools { display: none; }
+  .side-tools { top: 64px !important; }
   .hud { top: 8px; }
   .hud-item { padding: 6px 10px; font-size: 13px; }
   .hud-players { display: none; }
@@ -172,3 +182,38 @@ select:disabled { opacity: .7; }
 .pin-label { background: rgba(15,23,32,.9); color: #fff; border: none; box-shadow: none; font-weight: 600; }
 .pin-label::before { display: none; }
 .leaflet-container { background: #aad3df; font: inherit; }
+
+/* ===== 追加: ルール設定・利用量 ===== */
+.check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); margin: 4px 0 8px; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.usage { background: var(--bg-2); border-radius: 10px; padding: 8px 12px; margin: 8px 0 0; }
+.usage.low { color: var(--bad); }
+
+/* ===== 追加: ストリートビュー周り ===== */
+.gsv-blocker { position: absolute; inset: 0; z-index: 4; cursor: not-allowed; }
+.timer-bar { position: absolute; top: 0; left: 0; right: 0; height: 4px; z-index: 11; background: rgba(0,0,0,.3); }
+.timer-bar i { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: left; transition: transform .2s linear, background .3s; }
+.timer-bar i.warn { background: var(--bad); }
+.side-tools { position: absolute; left: 16px; top: 16px; z-index: 10; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.compass {
+  width: 52px; height: 52px; border-radius: 50%; background: rgba(15,23,32,.85); border: 1px solid var(--line);
+  display: grid; place-items: center; overflow: hidden;
+}
+.needle {
+  width: 52px; height: 52px; display: flex; justify-content: center; padding-top: 3px;
+  font-size: 12px; font-weight: 800; color: var(--bad); transition: transform .1s linear;
+  background: linear-gradient(to bottom, transparent 45%, rgba(255,255,255,.12) 45% 55%, transparent 55%);
+}
+.side-tools .btn.icon { background: rgba(15,23,32,.85); font-size: 22px; }
+
+/* ===== 追加: 最終結果の表 ===== */
+.final-card { max-width: 640px; }
+.table-wrap { overflow-x: auto; margin-top: 14px; }
+.final-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.final-table th, .final-table td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.final-table th:first-child, .final-table td:first-child { text-align: left; }
+.final-table thead th { color: var(--muted); font-weight: 600; }
+.final-table td.best { color: var(--accent); font-weight: 700; }
+
+.pts.counting { color: var(--text); }
+.gm-label { text-shadow: 0 0 3px #000, 0 0 3px #000; }

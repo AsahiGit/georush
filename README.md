@@ -13,7 +13,7 @@
 | --- | --- |
 | サーバー | Node.js + Express + Socket.IO（部屋はメモリ上で管理） |
 | 地図 | Leaflet + OpenStreetMap |
-| 出題画像 | Wikimedia Commons の位置情報付き写真（キー不要）または Mapillary の路上画像 |
+| 出題画像 | Google ストリートビュー / Mapillary / Wikimedia Commons の写真（キー不要） |
 
 正解の座標はラウンド終了までブラウザに送られません。採点もサーバー側で行います。
 
@@ -21,6 +21,7 @@
 server/index.js      HTTP・Socket.IO の起動
 server/game.js       部屋・ラウンド・採点のロジック
 server/locations.js  出題地点の取得（バックグラウンドで先読みしてプール）
+server/usage.js      Google Maps の月間利用量カウンター（無料枠の手前で停止）
 public/              画面（HTML/CSS/JS、ビルド不要）
 ```
 
@@ -34,6 +35,10 @@ npm start
 http://localhost:3000 を開きます。別のタブやスマホ（同じWi-Fiで `http://<PCのIP>:3000`）から部屋コードで参加できます。
 
 ## 画像ソース
+
+環境変数に応じて、次の優先順で切り替わります。
+
+**Google ストリートビュー（最高品質）**: 実際の道路を歩き回れます。移動あり／移動なし／固定のルール、コンパス、スタート地点に戻るボタン（R キー）付き。無料枠の手前（既定でストリートビュー月4,500回）で自動的にプレイを止めます。設定は [GOOGLE_SETUP.md](GOOGLE_SETUP.md) を参照。
 
 **標準（設定不要）**: Wikimedia Commons の位置情報付き写真。起動直後は先読みに30秒ほどかかります。
 

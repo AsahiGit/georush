@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { fetchLocations } from './locations.js';
+import { fetchLocations, activeProvider } from './locations.js';
+import * as usage from './usage.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 16;
@@ -10,6 +11,11 @@ export const REGIONS = {
   japan: { label: '日本', scaleKm: 150 },
 };
 const TIME_LIMITS = [0, 30, 60, 90, 120, 180, 300];
+const MODES = ['move', 'nomove', 'nmpz'];
+const SPEEDUP_SECONDS = 15;
+// 1回のページ表示で作られる Google 地図の数（回答用 + 結果用）
+const MAPS_PER_CLIENT = 2;
+const metered = () => activeProvider() === 'google';
 
 export function haversineKm(a, b) {
   const R = 6371;
@@ -50,6 +56,8 @@ export function attachGame(io) {
       totalRounds: room.locations.length || room.settings.rounds,
       remainingMs: room.roundEndsAt ? Math.max(0, room.roundEndsAt - Date.now()) : null,
       error: room.error,
+      provider: activeProvider(),
+      usageLeft: room.usageLeft ?? null,
       players: [...room.players.values()].map((p) => ({
         id: p.id,
         name: p.name,
@@ -68,6 +76,7 @@ export function attachGame(io) {
       round: room.roundIndex + 1,
       total: room.locations.length,
       region: room.settings.region,
+      mode: room.settings.mode,
       image: loc.image,
       remainingMs: room.roundEndsAt ? Math.max(0, room.roundEndsAt - Date.now()) : null,
     };
@@ -89,6 +98,28 @@ export function attachGame(io) {
     broadcast(room);
   }
 
+  /** ラウンド開始前に無料枠を確認し、足りなければゲームを終了する */
+  async function guardedStartRound(room, index) {
+    if (metered()) {
+      const n = [...room.players.values()].filter((p) => p.connected).length;
+      if (!(await usage.canUse('streetview', n))) {
+        room.state = 'final';
+        room.error = 'Google ストリートビューの今月の無料枠の上限に近づいたため、ゲームを終了しました。来月1日（太平洋時間）にリセットされます。';
+        await refreshUsage(room);
+        broadcast(room);
+        return;
+      }
+      usage.add('streetview', n);
+    }
+    startRound(room, index);
+  }
+
+  async function refreshUsage(room) {
+    if (!metered()) return;
+    const s = await usage.snapshot();
+    room.usageLeft = { streetview: s.streetview.left, maps: s.maps.left };
+  }
+
   function startRound(room, index) {
     room.roundIndex = index;
     room.state = 'round';
@@ -99,6 +130,19 @@ export function attachGame(io) {
     if (t > 0) room.timer = setTimeout(() => endRound(room), t * 1000 + 500);
     io.to(room.code).emit('round_start', roundPayload(room));
     broadcast(room);
+  }
+
+  /** 誰かが回答したら残り時間を短縮（設定がオンのとき） */
+  function speedUp(room) {
+    if (!room.settings.speedup || room.state !== 'round') return;
+    const limit = Date.now() + SPEEDUP_SECONDS * 1000;
+    if (room.roundEndsAt && room.roundEndsAt <= limit) return;
+    const unanswered = [...room.players.values()].filter((p) => p.connected && !p.guess).length;
+    if (unanswered === 0) return;
+    room.roundEndsAt = limit;
+    clearTimeout(room.timer);
+    room.timer = setTimeout(() => endRound(room), SPEEDUP_SECONDS * 1000 + 500);
+    io.to(room.code).emit('timer_update', { remainingMs: SPEEDUP_SECONDS * 1000 });
   }
 
   function maybeEndRound(room) {
@@ -154,6 +198,24 @@ export function attachGame(io) {
       console.error('[startGame]', e);
     }
     if (!rooms.has(room.code)) return; // 待っている間に部屋が消えた
+    if (metered()) {
+      const n = [...room.players.values()].filter((p) => p.connected).length;
+      const okMaps = await usage.canUse('maps', n * MAPS_PER_CLIENT);
+      if (!okMaps) {
+        await refreshUsage(room);
+        room.state = 'lobby';
+        room.error = 'Google マップの今月の無料枠の上限に近づいたため、ゲームを開始できません。来月1日（太平洋時間）にリセットされます。';
+        broadcast(room);
+        return;
+      }
+      if (!(await usage.canUse('streetview', n * locations.length))) {
+        await refreshUsage(room);
+        room.state = 'lobby';
+        room.error = `Google ストリートビューの今月の無料枠が足りません（残り ${room.usageLeft.streetview} パノラマ、このゲームで最大 ${n * locations.length} 必要）。ラウンド数を減らすか、来月までお待ちください。`;
+        broadcast(room);
+        return;
+      }
+    }
     if (!locations.length) {
       room.state = 'lobby';
       room.error = '出題地点を取得できませんでした。もう一度お試しください。';
@@ -161,7 +223,7 @@ export function attachGame(io) {
       return;
     }
     room.locations = locations;
-    startRound(room, 0);
+    await guardedStartRound(room, 0);
   }
 
   io.on('connection', (socket) => {
@@ -181,7 +243,12 @@ export function attachGame(io) {
       if (!host || !host.connected) room.hostId = player.id;
       socket.join(room.code);
       broadcast(room);
-      if (room.state === 'round') socket.emit('round_start', { ...roundPayload(room), alreadyGuessed: !!player.guess });
+      if (metered()) refreshUsage(room).then(() => broadcast(room));
+      if (room.state === 'round') {
+        // 途中参加・再接続でもパノラマを1回読み込むので数える
+        if (metered()) usage.add('streetview', 1);
+        socket.emit('round_start', { ...roundPayload(room), alreadyGuessed: !!player.guess });
+      }
       if (room.state === 'result' && room.lastResult) socket.emit('round_result', room.lastResult);
     }
 
@@ -202,7 +269,7 @@ export function attachGame(io) {
         code,
         hostId: player.id,
         state: 'lobby',
-        settings: { rounds: 5, timeLimit: 120, region: 'world' },
+        settings: { rounds: 5, timeLimit: 120, region: 'world', mode: 'move', speedup: false },
         players: new Map([[secret, player]]),
         locations: [],
         roundIndex: -1,
@@ -236,6 +303,14 @@ export function attachGame(io) {
 
     socket.on('leave_room', () => leave());
 
+    // ブラウザが Google 地図を作ったことの報告（1接続あたり最大 MAPS_PER_CLIENT 回まで数える）
+    socket.data.mapsCounted = 0;
+    socket.on('map_created', () => {
+      if (!metered() || socket.data.mapsCounted >= MAPS_PER_CLIENT) return;
+      socket.data.mapsCounted++;
+      usage.add('maps', 1);
+    });
+
     socket.on('update_settings', (s) => {
       if (!requireHost() || current.room.state !== 'lobby') return;
       const st = current.room.settings;
@@ -244,6 +319,8 @@ export function attachGame(io) {
       const t = Number(s?.timeLimit);
       if (TIME_LIMITS.includes(t)) st.timeLimit = t;
       if (s?.region in REGIONS) st.region = s.region;
+      if (MODES.includes(s?.mode)) st.mode = s.mode;
+      if (typeof s?.speedup === 'boolean') st.speedup = s.speedup;
       broadcast(current.room);
     });
 
@@ -260,6 +337,7 @@ export function attachGame(io) {
       if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90) return;
       lng = ((((lng + 180) % 360) + 360) % 360) - 180; // 地図を何周かした座標を正規化
       current.player.guess = { lat, lng };
+      speedUp(current.room);
       broadcast(current.room);
       maybeEndRound(current.room);
     });
@@ -267,7 +345,7 @@ export function attachGame(io) {
     socket.on('next_round', () => {
       if (!requireHost() || current.room.state !== 'result') return;
       const room = current.room;
-      if (room.roundIndex + 1 < room.locations.length) startRound(room, room.roundIndex + 1);
+      if (room.roundIndex + 1 < room.locations.length) guardedStartRound(room, room.roundIndex + 1);
       else {
         room.state = 'final';
         broadcast(room);

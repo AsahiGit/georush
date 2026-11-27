@@ -76,6 +76,7 @@ const BAD_WORDS = [
 const BAD_TITLE = new RegExp(`\\b(?:${BAD_WORDS.join('|')})\\b`, 'i');
 
 export function activeProvider() {
+  if (process.env.GOOGLE_MAPS_API_KEY && process.env.GOOGLE_SERVER_KEY) return 'google';
   return process.env.MAPILLARY_TOKEN ? 'mapillary' : 'commons';
 }
 
@@ -151,12 +152,40 @@ async function fromMapillary([lat, lng]) {
   };
 }
 
+// Google ストリートビュー: メタデータAPI（無料・課金対象外）で実在するパノラマを探す
+async function fromGoogle([lat, lng], region) {
+  const japan = region === 'japan';
+  [lat, lng] = jitter([lat, lng], japan ? 0.2 : 1.0);
+  const params = new URLSearchParams({
+    location: `${lat.toFixed(5)},${lng.toFixed(5)}`,
+    radius: japan ? '3000' : '25000',
+    source: 'outdoor',
+    key: process.env.GOOGLE_SERVER_KEY,
+  });
+  const data = await getJson(`https://maps.googleapis.com/maps/api/streetview/metadata?${params}`);
+  if (data.status === 'ZERO_RESULTS' || data.status === 'NOT_FOUND') return null;
+  if (data.status === 'OVER_QUERY_LIMIT') throw new Error('HTTP 429');
+  if (data.status !== 'OK') throw new Error(`Street View metadata: ${data.status} ${data.error_message ?? ''}`);
+  // 個人投稿の360°写真（室内・ドローン等）を避け、Google 撮影分だけを使う
+  if (!/Google/i.test(data.copyright ?? '')) return null;
+  return {
+    key: `gsv:${data.pano_id}`,
+    lat: data.location.lat,
+    lng: data.location.lng,
+    image: { type: 'google', pano: data.pano_id },
+    credit: {
+      label: 'Google ストリートビューで開く',
+      url: `https://www.google.com/maps/@?api=1&map_action=pano&pano=${encodeURIComponent(data.pano_id)}`,
+    },
+  };
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const POOL_TARGET = 40;
 const pools = {};
 
 function fetcherFor() {
-  return activeProvider() === 'mapillary' ? fromMapillary : fromCommons;
+  return { google: fromGoogle, mapillary: fromMapillary, commons: fromCommons }[activeProvider()];
 }
 
 function getPool(region) {
@@ -171,7 +200,7 @@ async function tryOne(region) {
   if (!pool.queue.length) pool.queue = shuffle([...seeds]);
   const seed = pool.queue.pop();
   try {
-    return await fetcherFor()(jitter(seed, JITTER[region] ?? 0.15));
+    return await fetcherFor()(jitter(seed, JITTER[region] ?? 0.15), region);
   } catch (e) {
     if (String(e.message).includes('429')) return 'rate';
     console.warn('[locations]', e.message);
@@ -199,7 +228,7 @@ async function fill(region) {
       if (loc === 'rate') {
         backoff = Math.min(backoff * 2, 60_000);
       } else {
-        backoff = activeProvider() === 'mapillary' ? 300 : 600;
+        backoff = activeProvider() === 'commons' ? 600 : 200;
         addToPool(region, loc);
       }
       await sleep(backoff);

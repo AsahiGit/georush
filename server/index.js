@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import { attachGame, REGIONS } from './game.js';
 import { activeProvider, warmUp } from './locations.js';
+import * as usage from './usage.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -18,16 +19,28 @@ warmUp();
 
 app.get('/healthz', (_req, res) => res.json({ ok: true, rooms: rooms.size }));
 
+// 今月の Google Maps 利用量（課金防止の確認用）
+app.get('/usage.json', async (_req, res) => {
+  if (activeProvider() !== 'google') return res.json({ provider: activeProvider() });
+  res.json({ provider: 'google', ...(await usage.snapshot()) });
+});
+
 app.get('/config.json', (_req, res) => {
   res.json({
     provider: activeProvider(),
     // Mapillary のクライアントトークンはブラウザから使う前提の公開用トークン
     mapillaryToken: activeProvider() === 'mapillary' ? process.env.MAPILLARY_TOKEN : null,
+    // ブラウザ用キー（Google Cloud で HTTP リファラー制限をかけること）
+    googleMapsKey: activeProvider() === 'google' ? process.env.GOOGLE_MAPS_API_KEY : null,
     regions: Object.fromEntries(Object.entries(REGIONS).map(([k, v]) => [k, v.label])),
   });
 });
 
 app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['html'] }));
+
+if (activeProvider() === 'google') {
+  usage.snapshot().then((u) => console.log(`[usage] ${u.month} streetview ${u.streetview.used}/${u.streetview.limit}, maps ${u.maps.used}/${u.maps.limit} (storage: ${u.storage})`));
+}
 
 server.listen(PORT, () => {
   console.log(`GeoRush listening on http://localhost:${PORT} (provider: ${activeProvider()})`);

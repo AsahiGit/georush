@@ -8,5 +8,13 @@ services:
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:
+      - key: GOOGLE_MAPS_API_KEY
+        sync: false
+      - key: GOOGLE_SERVER_KEY
+        sync: false
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
       - key: MAPILLARY_TOKEN
         sync: false
