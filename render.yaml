@@ -1,0 +1,12 @@
+# Render の Blueprint（リポジトリを接続すると自動で読み込まれます）
+services:
+  - type: web
+    name: georush
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: MAPILLARY_TOKEN
+        sync: false

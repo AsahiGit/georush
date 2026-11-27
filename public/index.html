@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>GeoRush</title>
+  <meta name="description" content="友達と遊べる位置当てゲーム" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.css" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- ホーム -->
+  <section id="screen-home" class="screen center">
+    <div class="card home-card">
+      <h1 class="logo">Geo<span>Rush</span></h1>
+      <p class="tagline">写真から場所を当てよう。友達と対戦もできる。</p>
+      <label class="field">
+        <span>名前</span>
+        <input id="in-name" maxlength="16" placeholder="あなたの名前" autocomplete="nickname" />
+      </label>
+      <button id="btn-create" class="btn primary wide">部屋を作る</button>
+      <div class="divider"><span>または</span></div>
+      <div class="join-row">
+        <input id="in-code" maxlength="4" placeholder="部屋コード" autocapitalize="characters" />
+        <button id="btn-join" class="btn">参加</button>
+      </div>
+      <p id="home-error" class="error" hidden></p>
+    </div>
+  </section>
+
+  <!-- ロビー -->
+  <section id="screen-lobby" class="screen center" hidden>
+    <div class="card lobby-card">
+      <div class="lobby-head">
+        <div>
+          <div class="muted small">部屋コード</div>
+          <div id="lobby-code" class="room-code">----</div>
+        </div>
+        <button id="btn-copy" class="btn">招待リンクをコピー</button>
+      </div>
+      <h2>プレイヤー</h2>
+      <ul id="lobby-players" class="player-list"></ul>
+      <h2>設定</h2>
+      <div class="settings">
+        <label class="field"><span>地域</span><select id="set-region"></select></label>
+        <label class="field"><span>ラウンド数</span>
+          <select id="set-rounds">
+            <option>1</option><option>3</option><option selected>5</option><option>7</option><option>10</option>
+          </select>
+        </label>
+        <label class="field"><span>制限時間</span>
+          <select id="set-time">
+            <option value="30">30秒</option><option value="60">60秒</option><option value="90">90秒</option>
+            <option value="120" selected>2分</option><option value="180">3分</option><option value="300">5分</option>
+            <option value="0">なし</option>
+          </select>
+        </label>
+      </div>
+      <p id="lobby-error" class="error" hidden></p>
+      <button id="btn-start" class="btn primary wide">ゲーム開始</button>
+      <p id="lobby-wait" class="muted center-text" hidden>ホストの開始を待っています…</p>
+      <button id="btn-leave" class="btn ghost wide">退出</button>
+    </div>
+  </section>
+
+  <!-- 読み込み中 -->
+  <section id="screen-loading" class="screen center" hidden>
+    <div class="spinner"></div>
+    <p>出題地点を探しています…</p>
+  </section>
+
+  <!-- ゲーム -->
+  <section id="screen-game" class="screen" hidden>
+    <div id="viewer-mly" class="viewer"></div>
+    <div id="viewer-photo" class="viewer photo-viewer" hidden>
+      <img id="photo-img" alt="出題画像" draggable="false" />
+      <div class="zoom-btns">
+        <button id="zoom-in" class="btn icon" aria-label="拡大">＋</button>
+        <button id="zoom-out" class="btn icon" aria-label="縮小">－</button>
+        <button id="zoom-reset" class="btn icon" aria-label="リセット">⟲</button>
+      </div>
+    </div>
+    <div class="hud">
+      <div class="hud-item"><span class="muted">ラウンド</span> <b id="hud-round">1/5</b></div>
+      <div class="hud-item"><span class="muted">スコア</span> <b id="hud-score">0</b></div>
+      <div class="hud-item timer" id="hud-timer-wrap"><b id="hud-timer">--:--</b></div>
+    </div>
+    <ul id="hud-players" class="hud-players"></ul>
+    <div id="guess-panel" class="guess-panel">
+      <button id="btn-map-toggle" class="btn map-toggle">🗺 地図を開く</button>
+      <div id="guess-map" class="guess-map"></div>
+      <button id="btn-guess" class="btn primary wide" disabled>地図をクリックしてピンを置く</button>
+    </div>
+    <div id="guessed-overlay" class="guessed-overlay" hidden>回答済み — 他のプレイヤーを待っています…</div>
+  </section>
+
+  <!-- ラウンド結果 -->
+  <section id="screen-result" class="screen result-layout" hidden>
+    <div id="result-map" class="result-map"></div>
+    <aside class="result-side card">
+      <h2 id="result-title">ラウンド 1 の結果</h2>
+      <ol id="result-list" class="result-list"></ol>
+      <p class="muted small">画像: <a id="result-credit" target="_blank" rel="noopener"></a></p>
+      <button id="btn-next" class="btn primary wide">次のラウンドへ</button>
+      <p id="result-wait" class="muted center-text" hidden>ホストが次に進むのを待っています…</p>
+    </aside>
+  </section>
+
+  <!-- 最終結果 -->
+  <section id="screen-final" class="screen center" hidden>
+    <div class="card final-card">
+      <h1>最終結果</h1>
+      <ol id="final-list" class="final-list"></ol>
+      <button id="btn-again" class="btn primary wide">もう一度遊ぶ</button>
+      <button id="btn-to-lobby" class="btn wide">ロビーに戻る</button>
+      <p id="final-wait" class="muted center-text" hidden>ホストの操作を待っています…</p>
+    </div>
+  </section>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
