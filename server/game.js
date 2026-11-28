@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { fetchLocations, activeProvider } from './locations.js';
 import * as usage from './usage.js';
+import { canHost } from './accounts.js';
+import { sessionUser } from './auth.js';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 16;
@@ -50,6 +52,7 @@ export function attachGame(io) {
     return {
       code: room.code,
       hostId: room.hostId,
+      hostConnected: [...room.players.values()].some((p) => p.id === room.hostId && p.connected),
       state: room.state,
       settings: room.settings,
       round: room.roundIndex + 1,
@@ -91,8 +94,10 @@ export function attachGame(io) {
       return;
     }
     if (room.hostId === player.id) {
-      const next = [...room.players.values()].find((p) => p.connected) ?? [...room.players.values()][0];
-      room.hostId = next.id;
+      // ホストを引き継げるのは承認済みアカウントでログインしているプレイヤーだけ
+      const hosts = [...room.players.values()].filter((p) => p.canHost);
+      const next = hosts.find((p) => p.connected) ?? hosts[0];
+      if (next) room.hostId = next.id;
     }
     maybeEndRound(room);
     broadcast(room);
@@ -231,16 +236,20 @@ export function attachGame(io) {
     let current = null;
 
     const requireHost = () => current && current.room.hostId === current.player.id;
+    // ログイン状態は接続時のクッキーで判定（ログイン・ログアウト後はクライアントが再接続する）
+    const user = sessionUser(socket.handshake.headers.cookie);
+    const hostOk = canHost(user);
 
-    function attach(room, player) {
+    async function attach(room, player) {
       if (current && current.room !== room) leave();
+      player.canHost = await hostOk;
       player.socketId = socket.id;
       player.connected = true;
       clearTimeout(player.removeTimer);
       current = { room, player };
       // ホストが切断中なら、接続してきたプレイヤーに引き継ぐ
       const host = [...room.players.values()].find((p) => p.id === room.hostId);
-      if (!host || !host.connected) room.hostId = player.id;
+      if ((!host || !host.connected) && player.canHost) room.hostId = player.id;
       socket.join(room.code);
       broadcast(room);
       if (metered()) refreshUsage(room).then(() => broadcast(room));
@@ -260,8 +269,10 @@ export function attachGame(io) {
       if (rooms.has(room.code)) removePlayer(room, player);
     }
 
-    socket.on('create_room', (data, ack) => {
+    socket.on('create_room', async (data, ack) => {
       if (!isFn(ack)) return;
+      if (!user) return ack({ ok: false, error: '部屋を作るにはログインが必要です', needLogin: true });
+      if (!(await canHost(user))) return ack({ ok: false, error: 'このアカウントでは部屋を作れません（承認が取り消された可能性があります）', needLogin: true });
       const secret = typeof data?.secret === 'string' ? data.secret.slice(0, 64) : randomUUID();
       const code = genCode();
       const player = { id: randomUUID().slice(0, 8), secret, name: cleanName(data?.name), score: 0, guess: null, connected: true };
@@ -279,11 +290,11 @@ export function attachGame(io) {
         lastResult: null,
       };
       rooms.set(code, room);
-      attach(room, player);
+      await attach(room, player);
       ack({ ok: true, code, playerId: player.id });
     });
 
-    socket.on('join_room', (data, ack) => {
+    socket.on('join_room', async (data, ack) => {
       if (!isFn(ack)) return;
       const code = String(data?.code ?? '').toUpperCase().trim();
       const room = rooms.get(code);
@@ -297,7 +308,7 @@ export function attachGame(io) {
       } else if (data?.name) {
         player.name = cleanName(data.name);
       }
-      attach(room, player);
+      await attach(room, player);
       ack({ ok: true, code, playerId: player.id });
     });
 
@@ -372,7 +383,7 @@ export function attachGame(io) {
         if (!player.connected && rooms.has(room.code)) removePlayer(room, player);
       }, grace);
       if (room.hostId === player.id) {
-        const next = [...room.players.values()].find((p) => p.connected);
+        const next = [...room.players.values()].find((p) => p.connected && p.canHost);
         if (next) room.hostId = next.id;
       }
       maybeEndRound(room);

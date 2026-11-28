@@ -55,6 +55,9 @@
   };
   const fmtKm = (km) => (km == null ? '未回答' : km < 1 ? `${Math.round(km * 1000)} m` : `${km < 100 ? km.toFixed(1) : Math.round(km).toLocaleString()} km`);
   const isHost = () => room && room.hostId === myId;
+  const hostWaitText = (normal) => (room?.hostConnected === false
+    ? 'ホストがいません。ログイン済み（承認済みアカウント）のプレイヤーが参加するとホストになります'
+    : normal);
   const useGoogle = () => config.provider === 'google' && !!config.googleMapsKey;
 
   // =====================================================================
@@ -249,8 +252,80 @@
 
   $('btn-create').onclick = () => {
     const name = getName();
-    if (name) socket.emit('create_room', { name, secret }, onJoined);
+    if (name) socket.emit('create_room', { name, secret }, (res) => {
+      if (res?.needLogin) { account = null; renderAccount(); openAuth('login'); }
+      onJoined(res);
+    });
   };
+
+  // ---- アカウント（部屋を作るのに必要。参加はゲストでもできる） ----
+  let account = null;
+  let authTab = 'login';
+  async function api(path, body) {
+    const res = await fetch(`/api/${path}`, body === undefined ? { credentials: 'same-origin' } : {
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    return res.json().catch(() => ({ ok: false, error: `エラー (${res.status})` }));
+  }
+  // ログイン状態はソケット接続時のクッキーで判定されるので、変わったらつなぎ直す
+  function reconnect() { socket.disconnect(); socket.connect(); }
+  function renderAccount() {
+    $('btn-create').hidden = !account;
+    $('account-bar').hidden = !account;
+    $('account-name').textContent = account || '';
+    $('host-locked').hidden = !!account || !$('auth-form').hidden;
+    if (account) $('auth-form').hidden = true;
+  }
+  function authMsg(text, good = false) {
+    $('auth-msg').textContent = text;
+    $('auth-msg').hidden = !text;
+    $('auth-msg').className = `small ${good ? 'ok-msg' : 'error'}`;
+  }
+  function openAuth(tab) {
+    authTab = tab;
+    $('auth-form').hidden = false;
+    for (const b of document.querySelectorAll('.auth-tab')) b.classList.toggle('active', b.dataset.tab === tab);
+    $('auth-submit').textContent = tab === 'login' ? 'ログイン' : '申請する';
+    $('auth-pass').autocomplete = tab === 'login' ? 'current-password' : 'new-password';
+    $('auth-note').hidden = tab !== 'signup';
+    authMsg('');
+    renderAccount();
+    $('auth-user').focus();
+  }
+  $('btn-show-login').onclick = () => openAuth('login');
+  $('btn-show-signup').onclick = () => openAuth('signup');
+  for (const b of document.querySelectorAll('.auth-tab')) b.onclick = () => openAuth(b.dataset.tab);
+  $('auth-cancel').onclick = () => { $('auth-form').hidden = true; renderAccount(); };
+  $('auth-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const username = $('auth-user').value.trim();
+    const password = $('auth-pass').value;
+    if (!username || !password) { authMsg('ユーザー名とパスワードを入力してください'); return; }
+    $('auth-submit').disabled = true;
+    try {
+      const res = await api(authTab, { username, password });
+      if (!res.ok) { authMsg(res.error || '失敗しました'); return; }
+      $('auth-pass').value = '';
+      if (authTab === 'signup') {
+        openAuth('login');
+        authMsg('申請しました。管理者が承認するとログインできます。', true);
+      } else {
+        account = res.user;
+        renderAccount();
+        reconnect();
+        toast(`${res.user} としてログインしました`);
+      }
+    } finally {
+      $('auth-submit').disabled = false;
+    }
+  };
+  $('btn-logout').onclick = async () => {
+    await api('logout', {});
+    account = null;
+    renderAccount();
+    reconnect();
+  };
+  api('me').then((r) => { account = r?.user || null; renderAccount(); }).catch(() => renderAccount());
   $('btn-join').onclick = () => {
     const name = getName();
     const code = $('in-code').value.trim().toUpperCase();
@@ -268,7 +343,10 @@
       else { store.sset('georush.room', null); room = null; render(); }
     });
   });
-  socket.on('disconnect', () => toast('接続が切れました。再接続中…'));
+  socket.on('disconnect', (reason) => {
+    if (reason === 'io client disconnect') return; // ログイン・ログアウトによる意図的なつなぎ直し
+    toast('接続が切れました。再接続中…');
+  });
 
   // ---- ロビー ----
   $('btn-copy').onclick = async () => {
@@ -309,6 +387,7 @@
     for (const id of ['set-region', 'set-rounds', 'set-time', 'set-mode', 'set-speedup']) $(id).disabled = !isHost();
     $('btn-start').hidden = !isHost();
     $('lobby-wait').hidden = isHost();
+    $('lobby-wait').textContent = hostWaitText('ホストの開始を待っています…');
     $('lobby-error').textContent = room.error || '';
     $('lobby-error').hidden = !room.error;
 
@@ -585,6 +664,7 @@
     $('btn-next').hidden = !isHost();
     $('btn-next').textContent = r.isLast ? '最終結果を見る' : '次のラウンドへ';
     $('result-wait').hidden = isHost();
+    $('result-wait').textContent = hostWaitText('ホストが次に進むのを待っています…');
     if (!fresh) return;
     shownResultKey = key;
     // 自分の結果（大きく表示）
@@ -666,6 +746,7 @@
     $('btn-again').hidden = !isHost();
     $('btn-to-lobby').hidden = !isHost();
     $('final-wait').hidden = isHost();
+    $('final-wait').textContent = hostWaitText('ホストの操作を待っています…');
   }
   $('btn-again').onclick = () => socket.emit('start_game');
   $('btn-to-lobby').onclick = () => socket.emit('back_to_lobby');

@@ -8,6 +8,10 @@ services:
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
       - key: GOOGLE_MAPS_API_KEY
         sync: false
       - key: GOOGLE_SERVER_KEY

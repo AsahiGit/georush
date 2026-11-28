@@ -6,6 +6,7 @@
 - 地域: 世界 / 日本、ラウンド数・制限時間はホストが設定
 - 距離に応じて1ラウンド最大5000点。結果画面で全員のピンと正解を地図に表示
 - スマホ対応、リロードや一時的な切断からの自動復帰
+- 部屋を作れるのは管理者が承認したアカウントだけ（参加は部屋コードがあれば誰でも可）
 
 ## 構成
 
@@ -22,6 +23,10 @@ server/index.js      HTTP・Socket.IO の起動
 server/game.js       部屋・ラウンド・採点のロジック
 server/locations.js  出題地点の取得（バックグラウンドで先読みしてプール）
 server/usage.js      Google Maps の月間利用量カウンター（無料枠の手前で停止）
+server/accounts.js   アカウント・パスワード・セッション
+server/auth.js       ログイン／申請／管理用 API（/api/...）
+server/store.js      保存先（Upstash Redis または data/ 以下のファイル）
+public/admin.html    アカウント承認の管理画面（/admin）
 public/              画面（HTML/CSS/JS、ビルド不要）
 ```
 
@@ -33,6 +38,25 @@ npm start
 ```
 
 http://localhost:3000 を開きます。別のタブやスマホ（同じWi-Fiで `http://<PCのIP>:3000`）から部屋コードで参加できます。
+
+## アカウントと承認
+
+部屋を作る（ホストになる）にはアカウントが必要です。参加はゲストのままでもできます。
+
+1. 環境変数 `ADMIN_PASSWORD`（8文字以上）と `SESSION_SECRET`（長いランダム文字列）を設定して起動
+2. 利用したい人はトップ画面の「アカウント申請」からユーザー名とパスワードを登録（この時点では承認待ち）
+3. 管理者が `/admin` を開き、管理者パスワードでログインして「承認」を押す
+4. 承認されたアカウントでログインすると「部屋を作る」が使えるようになる
+
+承認を取り消す・削除すると、そのアカウントでは部屋を作れなくなります。ホストが抜けたときにホストを引き継げるのも、承認済みアカウントでログインしているプレイヤーだけです。
+
+アカウントは Upstash Redis（`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`）があればそこに、なければ `data/accounts.json` に保存されます。Render の無料プランはファイルが再起動で消えるので、本番では Upstash を設定してください。
+
+ローカルで試すとき:
+
+```powershell
+$env:ADMIN_PASSWORD = 'local-admin-pass'; npm start
+```
 
 ## 画像ソース
 
@@ -51,7 +75,8 @@ WebSocket が常時使える Node.js 環境が必要です（Vercel/Netlify の�
 ### Render（無料枠あり）
 1. このフォルダを GitHub リポジトリに push
 2. Render で **New → Blueprint** を選び、リポジトリを指定（`render.yaml` が読まれます）
-3. 必要なら `MAPILLARY_TOKEN` を設定
+3. `ADMIN_PASSWORD` を設定（`SESSION_SECRET` は自動生成されます）。アカウントを残すため Upstash Redis の設定も推奨
+4. 必要なら `MAPILLARY_TOKEN` を設定
 
 無料プランは15分アクセスがないとスリープし、再開時に部屋が消えます。
 

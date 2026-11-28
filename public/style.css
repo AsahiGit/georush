@@ -286,3 +286,38 @@ select:disabled { opacity: .7; }
 .pts.counting { color: var(--text); }
 .big-points b.counting { color: var(--accent); }
 .gm-label { text-shadow: 0 0 3px #000, 0 0 3px #000; }
+
+/* ===== アカウント ===== */
+.host-area { display: flex; flex-direction: column; }
+.account-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; margin-top: 10px; }
+.account-bar b { color: var(--accent); }
+.btn.link-btn { padding: 4px 8px; font-size: 13px; }
+.host-locked { text-align: center; background: rgba(0, 0, 0, .22); border: 1px dashed var(--line); border-radius: 12px; padding: 14px; }
+.host-locked p { margin: 0 0 10px; line-height: 1.6; }
+.auth-btns { display: flex; gap: 8px; }
+.auth-btns .btn { flex: 1; }
+.auth-form { background: rgba(0, 0, 0, .22); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.auth-tabs { display: flex; gap: 4px; background: rgba(0, 0, 0, .3); border-radius: 999px; padding: 4px; margin-bottom: 14px; }
+.auth-tab { flex: 1; font: inherit; font-size: 13px; font-weight: 700; color: var(--muted); background: transparent; border: 0; border-radius: 999px; padding: 7px; cursor: pointer; }
+.auth-tab.active { background: rgba(255, 255, 255, .12); color: var(--text); }
+.auth-note { margin: -4px 0 8px; }
+.ok-msg { color: var(--good); }
+
+/* ===== 管理画面 ===== */
+.admin-card { max-width: 720px; }
+.admin-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+.admin-head h1 { font-size: 22px; margin: 0; }
+.filter-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 12px 0; }
+.filter-tabs .auth-tab { flex: none; padding: 7px 14px; background: rgba(0, 0, 0, .25); }
+.filter-tabs .auth-tab.active { background: rgba(255, 255, 255, .14); }
+.acc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.acc-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: rgba(0, 0, 0, .25); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.acc-list .acc-name { font-weight: 700; }
+.acc-list .acc-actions { margin-left: auto; display: flex; gap: 6px; }
+.acc-list .btn { padding: 6px 14px; font-size: 13px; }
+.btn.danger { color: var(--bad); }
+.badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; }
+.badge.pending { color: var(--accent); }
+.badge.approved { color: var(--good); }
+.badge.rejected { color: var(--bad); }
+.admin-login { max-width: 360px; }

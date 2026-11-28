@@ -19,7 +19,36 @@
         <span>名前</span>
         <input id="in-name" maxlength="16" placeholder="あなたの名前" autocomplete="nickname" />
       </label>
-      <button id="btn-create" class="btn primary big wide">部屋を作る</button>
+      <div class="host-area">
+        <button id="btn-create" class="btn primary big wide" hidden>部屋を作る</button>
+        <div id="account-bar" class="account-bar" hidden>
+          <span><span class="muted">ログイン中:</span> <b id="account-name"></b></span>
+          <button id="btn-logout" class="btn ghost link-btn">ログアウト</button>
+        </div>
+        <div id="host-locked" class="host-locked">
+          <p class="muted small">部屋を作れるのは承認済みアカウントだけです。<br>参加は部屋コードがあれば誰でもできます。</p>
+          <div class="auth-btns">
+            <button id="btn-show-login" class="btn">ログイン</button>
+            <button id="btn-show-signup" class="btn">アカウント申請</button>
+          </div>
+        </div>
+        <form id="auth-form" class="auth-form" hidden novalidate>
+          <div class="auth-tabs" role="tablist">
+            <button type="button" class="auth-tab" data-tab="login" role="tab">ログイン</button>
+            <button type="button" class="auth-tab" data-tab="signup" role="tab">アカウント申請</button>
+          </div>
+          <label class="field"><span>ユーザー名</span>
+            <input id="auth-user" maxlength="20" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="半角英数字と _ - （3〜20文字）" />
+          </label>
+          <label class="field"><span>パスワード</span>
+            <input id="auth-pass" type="password" maxlength="128" autocomplete="current-password" placeholder="8文字以上" />
+          </label>
+          <p id="auth-note" class="muted small auth-note" hidden>申請後、管理者が承認するとログインできるようになります。</p>
+          <p id="auth-msg" class="small" hidden></p>
+          <button type="submit" id="auth-submit" class="btn primary wide">ログイン</button>
+          <button type="button" id="auth-cancel" class="btn ghost wide">閉じる</button>
+        </form>
+      </div>
       <div class="divider"><span>または</span></div>
       <div class="join-row">
         <input id="in-code" maxlength="4" placeholder="部屋コード" autocapitalize="characters" />

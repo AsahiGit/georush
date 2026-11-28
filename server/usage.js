@@ -9,10 +9,10 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { DATA_DIR, storageKind, redis } from './store.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const FILE = path.join(__dirname, '..', 'data', 'usage.json');
+const FILE = path.join(DATA_DIR, 'usage.json');
+export { storageKind };
 
 export const LIMITS = {
   // Dynamic Street View: 無料 5,000 パノラマ/月 → 既定で 4,500 で停止
@@ -28,23 +28,6 @@ export function monthKey(date = new Date()) {
   const y = parts.find((p) => p.type === 'year').value;
   const m = parts.find((p) => p.type === 'month').value;
   return `${y}-${m}`;
-}
-
-const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
-const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
-export const storageKind = redisUrl && redisToken ? 'redis' : 'file';
-
-async function redis(cmd) {
-  const res = await fetch(redisUrl, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${redisToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(cmd),
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!res.ok) throw new Error(`Upstash HTTP ${res.status}`);
-  const data = await res.json();
-  if (data.error) throw new Error(`Upstash: ${data.error}`);
-  return data.result;
 }
 
 // メモリ上の値（保存先の読み書きに失敗しても数え続ける）

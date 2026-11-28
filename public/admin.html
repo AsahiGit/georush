@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>GeoRush 管理</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <section class="screen center">
+    <!-- 管理者ログイン -->
+    <form id="login" class="card admin-login" hidden>
+      <h1 class="logo" style="font-size:36px">Geo<span>Rush</span></h1>
+      <p class="tagline">管理画面</p>
+      <p id="disabled" class="error" hidden>管理画面は無効です。サーバーの環境変数 ADMIN_PASSWORD を8文字以上で設定してください。</p>
+      <label class="field"><span>管理者パスワード</span>
+        <input id="pw" type="password" autocomplete="current-password" />
+      </label>
+      <p id="login-err" class="error" hidden></p>
+      <button class="btn primary wide" type="submit">ログイン</button>
+      <a class="btn ghost wide" href="/" style="display:block;text-align:center;text-decoration:none">ゲームに戻る</a>
+    </form>
+
+    <!-- アカウント一覧 -->
+    <div id="panel" class="card admin-card" hidden>
+      <div class="admin-head">
+        <h1>アカウント管理</h1>
+        <div>
+          <button id="reload" class="btn link-btn">更新</button>
+          <button id="logout" class="btn ghost link-btn">ログアウト</button>
+        </div>
+      </div>
+      <p class="muted small">承認したアカウントだけが部屋を作れます（参加は誰でもできます）。承認を取り消すと、次に部屋を作るときから使えなくなります。</p>
+      <div class="filter-tabs" id="filters">
+        <button class="auth-tab active" data-f="pending">承認待ち <span id="n-pending"></span></button>
+        <button class="auth-tab" data-f="approved">承認済み <span id="n-approved"></span></button>
+        <button class="auth-tab" data-f="rejected">却下・停止 <span id="n-rejected"></span></button>
+        <button class="auth-tab" data-f="all">すべて</button>
+      </div>
+      <ul id="list" class="acc-list"></ul>
+      <p id="empty" class="muted center-text" hidden>該当するアカウントはありません</p>
+      <p id="panel-err" class="error" hidden></p>
+    </div>
+  </section>
+  <div id="toast" class="toast" hidden></div>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const LABEL = { pending: '承認待ち', approved: '承認済み', rejected: '却下・停止' };
+      let accounts = [];
+      let filter = 'pending';
+      const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const fmt = (t) => (t ? new Date(t).toLocaleString('ja-JP', { dateStyle: 'short', timeStyle: 'short' }) : '');
+      let tt;
+      const toast = (m) => { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 2200); };
+
+      async function api(path, body) {
+        const res = await fetch(`/api/${path}`, body === undefined ? {} : {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({ ok: false, error: `エラー (${res.status})` }));
+        if (res.status === 401 && path !== 'admin/login') showLogin();
+        return data;
+      }
+
+      function showLogin() { $('panel').hidden = true; $('login').hidden = false; $('pw').focus(); }
+
+      async function load() {
+        const r = await api('admin/accounts');
+        if (!r.ok) return;
+        accounts = r.accounts;
+        $('login').hidden = true;
+        $('panel').hidden = false;
+        render();
+      }
+
+      function render() {
+        for (const s of ['pending', 'approved', 'rejected']) {
+          const n = accounts.filter((a) => a.status === s).length;
+          $(`n-${s}`).textContent = n ? `(${n})` : '';
+        }
+        for (const b of document.querySelectorAll('#filters .auth-tab')) b.classList.toggle('active', b.dataset.f === filter);
+        const rows = accounts.filter((a) => filter === 'all' || a.status === filter);
+        $('empty').hidden = rows.length > 0;
+        $('list').innerHTML = rows.map((a) => `
+          <li>
+            <span class="acc-name">${esc(a.username)}</span>
+            <span class="badge ${a.status}">${LABEL[a.status] || esc(a.status)}</span>
+            <span class="muted small">申請 ${fmt(a.createdAt)}</span>
+            <span class="acc-actions">
+              ${a.status !== 'approved' ? `<button class="btn primary" data-act="approve" data-u="${esc(a.username)}">承認</button>` : ''}
+              ${a.status === 'pending' ? `<button class="btn" data-act="reject" data-u="${esc(a.username)}">却下</button>` : ''}
+              ${a.status === 'approved' ? `<button class="btn" data-act="reject" data-u="${esc(a.username)}">承認を取り消す</button>` : ''}
+              <button class="btn ghost danger" data-act="delete" data-u="${esc(a.username)}">削除</button>
+            </span>
+          </li>`).join('');
+      }
+
+      $('list').onclick = async (e) => {
+        const b = e.target.closest('button[data-act]');
+        if (!b) return;
+        const { act, u } = b.dataset;
+        if (act === 'delete' && !confirm(`アカウント「${u}」を削除しますか？ 元に戻せません。`)) return;
+        b.disabled = true;
+        const r = await api(`admin/accounts/${encodeURIComponent(u)}/${act}`, {});
+        if (!r.ok) { $('panel-err').textContent = r.error || '失敗しました'; $('panel-err').hidden = false; }
+        else { $('panel-err').hidden = true; toast({ approve: '承認しました', reject: act === 'reject' ? '更新しました' : '', delete: '削除しました' }[act] || '更新しました'); }
+        await load();
+      };
+      $('filters').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { filter = b.dataset.f; render(); } };
+      $('reload').onclick = load;
+      $('logout').onclick = async () => { await api('admin/logout', {}); showLogin(); };
+      $('login').onsubmit = async (e) => {
+        e.preventDefault();
+        const r = await api('admin/login', { password: $('pw').value });
+        if (!r.ok) { $('login-err').textContent = r.error; $('login-err').hidden = false; return; }
+        $('pw').value = '';
+        $('login-err').hidden = true;
+        load();
+      };
+
+      api('admin/me').then((r) => {
+        if (!r.enabled) { $('disabled').hidden = false; showLogin(); return; }
+        if (r.admin) load(); else showLogin();
+      });
+    })();
+  </script>
+</body>
+</html>
