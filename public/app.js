@@ -454,7 +454,7 @@
       guessPos = pos;
       guessMap.setMarker(pos, colorOf(myId));
       $('btn-guess').disabled = false;
-      $('btn-guess').textContent = '回答する（スペース）';
+      $('btn-guess').textContent = '回答する';
     });
   }
   function submitGuess() {
@@ -516,7 +516,7 @@
       toast(e.message || '読み込みに失敗しました');
     }
     $('btn-guess').disabled = true;
-    $('btn-guess').textContent = myGuessSent ? '回答済み' : '地図をクリックしてピンを置く';
+    $('btn-guess').textContent = myGuessSent ? '回答済み' : '地図にピンを置いてください';
     $('guess-panel').classList.remove('open');
     $('btn-map-toggle').textContent = '🗺 地図を開く';
     render();
@@ -529,7 +529,8 @@
 
   function renderGame() {
     if (!roundData) return;
-    $('hud-round').textContent = `${roundData.round}/${roundData.total}`;
+    $('hud-round').textContent = `${roundData.round} / ${roundData.total}`;
+    $('hud-map').textContent = config.regions[roundData.region] || roundData.region || '世界';
     const me = room.players.find((p) => p.id === myId);
     $('hud-score').textContent = (me?.score ?? 0).toLocaleString();
     $('hud-players').innerHTML = room.players.length > 1 ? room.players.map((p) =>
@@ -563,12 +564,12 @@
     render();
   });
 
-  function countUp(el, to) {
+  function countUp(el, to, prefix = '+', ms = 1000) {
     const start = performance.now();
     el.classList.add('counting');
     const step = (t) => {
-      const k = Math.min(1, (t - start) / 1000);
-      el.textContent = `+${Math.round(to * (1 - (1 - k) ** 3)).toLocaleString()}`;
+      const k = Math.min(1, (t - start) / ms);
+      el.textContent = `${prefix}${Math.round(to * (1 - (1 - k) ** 3)).toLocaleString()}`;
       if (k < 1) requestAnimationFrame(step);
       else el.classList.remove('counting');
     };
@@ -580,12 +581,21 @@
     if (!r) return;
     const key = `${room.code}:${r.round}:${r.location.lat}`;
     const fresh = key !== shownResultKey;
-    $('result-title').textContent = `ラウンド ${r.round}/${r.total} の結果`;
+    $('result-title').textContent = `ラウンド ${r.round} / ${r.total}`;
     $('btn-next').hidden = !isHost();
     $('btn-next').textContent = r.isLast ? '最終結果を見る' : '次のラウンドへ';
     $('result-wait').hidden = isHost();
     if (!fresh) return;
     shownResultKey = key;
+    // 自分の結果（大きく表示）
+    const mine = r.guesses.find((g) => g.id === myId);
+    const myPts = mine?.points ?? 0;
+    countUp($('result-my-pts'), myPts, '', 1400);
+    animateBar($('result-my-bar'), myPts / 5000);
+    $('result-my-dist').innerHTML = mine?.distanceKm != null
+      ? `あなたの回答は正解地点から <b>${fmtKm(mine.distanceKm)}</b> 離れていました`
+      : '時間切れ — 回答できませんでした';
+    $('result-list').hidden = r.guesses.length < 2;
     $('result-list').innerHTML = r.guesses.map((g) => `
       <li class="${g.id === myId ? 'me' : ''}">
         <div class="row"><span><span class="dot" style="display:inline-block;background:${colorOf(g.id)}"></span> ${esc(g.name)}</span>
@@ -608,6 +618,15 @@
   }
   $('btn-next').onclick = () => socket.emit('next_round');
 
+  function animateBar(el, ratio) {
+    el.style.transition = 'none';
+    el.style.width = '0%';
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      el.style.transition = 'width 1.4s cubic-bezier(.2,.8,.2,1)';
+      el.style.width = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
+    }));
+  }
+
   // =====================================================================
   // 最終結果
   // =====================================================================
@@ -616,6 +635,16 @@
     const medals = ['🥇', '🥈', '🥉'];
     const played = roundHistory.filter(Boolean);
     const max = Math.max(1, played.length || room.totalRounds) * 5000;
+    const me = room.players.find((p) => p.id === myId);
+    const myScore = me?.score ?? 0;
+    const finalKey = `${room.code}:${played.length}:${myScore}`;
+    if (renderFinal.key !== finalKey) {
+      renderFinal.key = finalKey;
+      countUp($('final-my-pts'), myScore, '', 1600);
+      animateBar($('final-my-bar'), myScore / max);
+    }
+    $('final-my-max').textContent = `/ ${max.toLocaleString()} ポイント`;
+    $('final-list').hidden = sorted.length < 2;
     $('final-error').textContent = room.error || '';
     $('final-error').hidden = !room.error;
     $('final-list').innerHTML = sorted.map((p, i) => `

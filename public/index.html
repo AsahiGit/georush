@@ -14,12 +14,12 @@
   <section id="screen-home" class="screen center">
     <div class="card home-card">
       <h1 class="logo">Geo<span>Rush</span></h1>
-      <p class="tagline">写真から場所を当てよう。友達と対戦もできる。</p>
+      <p class="tagline">ここはどこ？ 景色から場所を当てよう。友達と対戦もできる。</p>
       <label class="field">
         <span>名前</span>
         <input id="in-name" maxlength="16" placeholder="あなたの名前" autocomplete="nickname" />
       </label>
-      <button id="btn-create" class="btn primary wide">部屋を作る</button>
+      <button id="btn-create" class="btn primary big wide">部屋を作る</button>
       <div class="divider"><span>または</span></div>
       <div class="join-row">
         <input id="in-code" maxlength="4" placeholder="部屋コード" autocapitalize="characters" />
@@ -67,7 +67,7 @@
       <label class="check"><input type="checkbox" id="set-speedup" /> 誰かが回答したら残り15秒にする</label>
       <p id="lobby-usage" class="usage muted small" hidden></p>
       <p id="lobby-error" class="error" hidden></p>
-      <button id="btn-start" class="btn primary wide">ゲーム開始</button>
+      <button id="btn-start" class="btn primary big wide">ゲーム開始</button>
       <p id="lobby-wait" class="muted center-text" hidden>ホストの開始を待っています…</p>
       <button id="btn-leave" class="btn ghost wide">退出</button>
     </div>
@@ -94,13 +94,14 @@
     </div>
     <div class="timer-bar"><i id="timer-bar"></i></div>
     <div class="side-tools" id="side-tools" hidden>
-      <div class="compass" title="方角"><div id="compass-needle" class="needle">N</div></div>
-      <button id="btn-return" class="btn icon" title="スタート地点に戻る (R)" aria-label="スタート地点に戻る">⤺</button>
+      <div class="compass" title="方角"><div id="compass-needle" class="needle"><span>N</span></div></div>
+      <button id="btn-return" class="btn icon" title="スタート地点に戻る (R)" aria-label="スタート地点に戻る">⚑</button>
     </div>
+    <div class="hud-timer timer" id="hud-timer-wrap"><b id="hud-timer">--:--</b></div>
     <div class="hud">
-      <div class="hud-item"><span class="muted">ラウンド</span> <b id="hud-round">1/5</b></div>
-      <div class="hud-item"><span class="muted">スコア</span> <b id="hud-score">0</b></div>
-      <div class="hud-item timer" id="hud-timer-wrap"><b id="hud-timer">--:--</b></div>
+      <div class="hud-item"><span class="hud-label">マップ</span><b id="hud-map">世界</b></div>
+      <div class="hud-item"><span class="hud-label">ラウンド</span><b id="hud-round">1 / 5</b></div>
+      <div class="hud-item"><span class="hud-label">スコア</span><b id="hud-score">0</b></div>
     </div>
     <ul id="hud-players" class="hud-players"></ul>
     <div id="guess-panel" class="guess-panel size-1">
@@ -111,7 +112,7 @@
         <button id="map-pin" class="btn mini" title="大きいまま固定" aria-label="地図を固定">📌</button>
       </div>
       <div id="guess-map" class="guess-map"></div>
-      <button id="btn-guess" class="btn primary wide" disabled>地図をクリックしてピンを置く</button>
+      <button id="btn-guess" class="btn guess-btn wide" disabled>地図にピンを置いてください</button>
     </div>
     <div id="guessed-overlay" class="guessed-overlay" hidden>回答済み — 他のプレイヤーを待っています…</div>
   </section>
@@ -119,23 +120,32 @@
   <!-- ラウンド結果 -->
   <section id="screen-result" class="screen result-layout" hidden>
     <div id="result-map" class="result-map"></div>
-    <aside class="result-side card">
-      <h2 id="result-title">ラウンド 1 の結果</h2>
+    <div class="result-bottom">
+      <div class="result-me">
+        <div id="result-title" class="result-round">ラウンド 1 / 5</div>
+        <div class="big-points"><b id="result-my-pts">0</b><span>ポイント</span></div>
+        <div class="score-bar"><i id="result-my-bar"></i></div>
+        <p id="result-my-dist" class="result-dist"></p>
+      </div>
       <ol id="result-list" class="result-list"></ol>
-      <p class="muted small">画像: <a id="result-credit" target="_blank" rel="noopener"></a></p>
-      <button id="btn-next" class="btn primary wide">次のラウンドへ</button>
-      <p id="result-wait" class="muted center-text" hidden>ホストが次に進むのを待っています…</p>
-    </aside>
+      <div class="result-actions">
+        <button id="btn-next" class="btn primary big">次のラウンドへ</button>
+        <p id="result-wait" class="muted center-text" hidden>ホストが次に進むのを待っています…</p>
+        <p class="muted small credit">画像: <a id="result-credit" target="_blank" rel="noopener"></a></p>
+      </div>
+    </div>
   </section>
 
   <!-- 最終結果 -->
   <section id="screen-final" class="screen center" hidden>
     <div class="card final-card">
-      <h1>最終結果</h1>
+      <div class="result-round">ゲーム終了</div>
+      <div class="big-points"><b id="final-my-pts">0</b><span id="final-my-max">/ 25,000</span></div>
+      <div class="score-bar"><i id="final-my-bar"></i></div>
       <p id="final-error" class="error" hidden></p>
       <ol id="final-list" class="final-list"></ol>
       <div class="table-wrap"><table id="final-table" class="final-table"></table></div>
-      <button id="btn-again" class="btn primary wide">もう一度遊ぶ</button>
+      <button id="btn-again" class="btn primary big wide">もう一度遊ぶ</button>
       <button id="btn-to-lobby" class="btn wide">ロビーに戻る</button>
       <p id="final-wait" class="muted center-text" hidden>ホストの操作を待っています…</p>
     </div>
