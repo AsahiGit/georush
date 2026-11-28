@@ -153,18 +153,29 @@ async function fromMapillary([lat, lng]) {
 }
 
 // Google ストリートビュー: メタデータAPI（無料・課金対象外）で実在するパノラマを探す
-async function fromGoogle([lat, lng], region) {
-  const japan = region === 'japan';
-  [lat, lng] = jitter([lat, lng], japan ? 0.2 : 1.0);
+// 半径が大きいと Google 側で UNKNOWN_ERROR（一時的な失敗）になりやすいので、失敗したら半径を狭めて再試行する
+const GSV_RADII = { world: [25000, 5000, 1000], japan: [3000, 1000] };
+async function googleMetadata(lat, lng, radius) {
   const params = new URLSearchParams({
     location: `${lat.toFixed(5)},${lng.toFixed(5)}`,
-    radius: japan ? '3000' : '25000',
+    radius: String(radius),
     source: 'outdoor',
     key: process.env.GOOGLE_SERVER_KEY,
   });
-  const data = await getJson(`https://maps.googleapis.com/maps/api/streetview/metadata?${params}`);
+  return getJson(`https://maps.googleapis.com/maps/api/streetview/metadata?${params}`);
+}
+
+async function fromGoogle([lat, lng], region) {
+  const japan = region === 'japan';
+  [lat, lng] = jitter([lat, lng], japan ? 0.2 : 1.0);
+  let data;
+  for (const radius of GSV_RADII[japan ? 'japan' : 'world']) {
+    data = await googleMetadata(lat, lng, radius);
+    if (data.status !== 'UNKNOWN_ERROR') break;
+  }
   if (data.status === 'ZERO_RESULTS' || data.status === 'NOT_FOUND') return null;
   if (data.status === 'OVER_QUERY_LIMIT') throw new Error('HTTP 429');
+  if (data.status === 'UNKNOWN_ERROR') throw new TransientError('Street View metadata: UNKNOWN_ERROR');
   if (data.status !== 'OK') throw new Error(`Street View metadata: ${data.status} ${data.error_message ?? ''}`);
   // 個人投稿の360°写真（室内・ドローン等）を避け、Google 撮影分だけを使う
   if (!/Google/i.test(data.copyright ?? '')) return null;
@@ -179,6 +190,21 @@ async function fromGoogle([lat, lng], region) {
     },
   };
 }
+
+/** 再試行すれば通る可能性がある失敗（間隔を空けて続ける） */
+class TransientError extends Error {}
+
+// 同じ警告が大量に出ないよう、1分ごとにまとめて出力する
+const warnCounts = new Map();
+function warnOnce(msg) {
+  const n = warnCounts.get(msg) ?? 0;
+  warnCounts.set(msg, n + 1);
+  if (n === 0) console.warn('[locations]', msg);
+}
+setInterval(() => {
+  for (const [msg, n] of warnCounts) if (n > 1) console.warn(`[locations] ${msg}（直近1分で ${n} 回）`);
+  warnCounts.clear();
+}, 60_000).unref();
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const POOL_TARGET = 40;
@@ -203,7 +229,9 @@ async function tryOne(region) {
     return await fetcherFor()(jitter(seed, JITTER[region] ?? 0.15), region);
   } catch (e) {
     if (String(e.message).includes('429')) return 'rate';
-    console.warn('[locations]', e.message);
+    warnOnce(e.message);
+    // 一時的な失敗が続くときは、レート制限と同じく間隔を広げて再試行する
+    if (e instanceof TransientError) return 'rate';
     return null;
   }
 }
