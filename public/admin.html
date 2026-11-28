@@ -69,7 +69,14 @@
 
       async function load() {
         const r = await api('admin/accounts');
-        if (!r.ok) return;
+        if (!r.ok) {
+          // ログイン自体は成功していても一覧の取得に失敗することがある（保存先の接続エラーなど）
+          const target = $('panel').hidden ? $('login-err') : $('panel-err');
+          target.textContent = r.error || '一覧を取得できませんでした';
+          target.hidden = false;
+          return;
+        }
+        $('panel-err').hidden = true;
         accounts = r.accounts;
         $('login').hidden = true;
         $('panel').hidden = false;

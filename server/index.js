@@ -8,7 +8,7 @@ import { activeProvider, warmUp } from './locations.js';
 import * as usage from './usage.js';
 import { authRouter } from './auth.js';
 import { adminEnabled } from './accounts.js';
-import { storageKind } from './store.js';
+import { storageKind, checkStorage } from './store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -50,6 +50,7 @@ if (activeProvider() === 'google') {
 
 if (!adminEnabled) console.warn('[accounts] ADMIN_PASSWORD が未設定です。アカウントの承認ができません（/admin が無効）。');
 if (storageKind === 'file') console.warn('[accounts] アカウントは data/accounts.json に保存されます（Render 無料プランでは再起動で消えます。Upstash Redis の設定を推奨）。');
+checkStorage();
 
 server.listen(PORT, () => {
   console.log(`GeoRush listening on http://localhost:${PORT} (provider: ${activeProvider()})`);

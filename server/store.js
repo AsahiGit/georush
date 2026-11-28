@@ -12,7 +12,18 @@ const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
 const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
 export const storageKind = redisUrl && redisToken ? 'redis' : 'file';
 
+/** 保存先（Upstash）との通信エラー */
+export class StorageError extends Error {}
+
 export async function redis(cmd) {
+  try {
+    return await redisRaw(cmd);
+  } catch (e) {
+    throw new StorageError(e.message);
+  }
+}
+
+async function redisRaw(cmd) {
   const res = await fetch(redisUrl, {
     method: 'POST',
     headers: { Authorization: `Bearer ${redisToken}`, 'Content-Type': 'application/json' },
@@ -23,4 +34,19 @@ export async function redis(cmd) {
   const data = await res.json();
   if (data.error) throw new Error(`Upstash: ${data.error}`);
   return data.result;
+}
+
+/** 起動時に保存先へ接続できるか確認し、問題があれば原因をログに出す */
+export async function checkStorage() {
+  if (storageKind !== 'redis') return;
+  if (!/^https:\/\//.test(redisUrl)) {
+    console.error('[store] UPSTASH_REDIS_REST_URL は https:// で始まる REST URL を設定してください（redis:// や rediss:// の URL ではありません）。Upstash の管理画面の「REST API」欄にあります。');
+    return;
+  }
+  try {
+    const pong = await redisRaw(['PING']);
+    console.log(`[store] Upstash Redis に接続しました (${pong})`);
+  } catch (e) {
+    console.error(`[store] Upstash Redis に接続できません: ${e.message}（UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN を確認してください）`);
+  }
 }

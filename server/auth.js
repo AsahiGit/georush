@@ -1,5 +1,6 @@
 import express from 'express';
 import * as accounts from './accounts.js';
+import { StorageError } from './store.js';
 
 export const SESSION_COOKIE = 'georush_session';
 const ADMIN_COOKIE = 'georush_admin';
@@ -34,7 +35,10 @@ function rateLimit(max, windowMs) {
 
 const wrap = (fn) => (req, res) => fn(req, res).catch((e) => {
   console.error('[auth]', e);
-  res.status(500).json({ ok: false, error: 'サーバーエラーが発生しました' });
+  const error = e instanceof StorageError
+    ? 'アカウントの保存先（Upstash Redis）に接続できません。サーバーの環境変数とログを確認してください'
+    : 'サーバーエラーが発生しました';
+  res.status(500).json({ ok: false, error });
 });
 
 export function authRouter() {
